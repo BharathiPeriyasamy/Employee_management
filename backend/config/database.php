@@ -26,5 +26,12 @@ try {
     );
 } catch (PDOException $e) {
     error_log('Database connection failed: ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode([
+        'status'  => 'error',
+        'message' => 'Database connection failed.',
+        // Set DB_DEBUG=true on Render to see the real reason; remove it afterwards.
+        'detail'  => getenv('DB_DEBUG') === 'true' ? $e->getMessage() : null,
+    ]);
     exit;
 }
