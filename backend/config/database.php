@@ -2,20 +2,18 @@
 
 date_default_timezone_set('Asia/Kolkata');
 
-// Read from environment variables (Render / TiDB); fall back to local XAMPP values.
-$servername = getenv('DB_HOST') ?: '127.0.0.1';
-$port       = getenv('DB_PORT') ?: '3306';
-$username   = getenv('DB_USER') ?: 'root';
-$password   = getenv('DB_PASS') ?: '';
-$db         = getenv('DB_NAME') ?: 'employee_management';
+$servername = 'gateway01.us-west-2.prod.aws.tidbcloud.com';
+$port       = '4000';
+$username   = '3Bey1xrX2GHGMRv.root';
+$password   = 'U9exWEC2b7VTL4RE';
+$db         = 'employee_management';
 
-$options = [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];   // rows as ['name' => ...], no duplicate number keys
-
-// TiDB Cloud requires TLS. Set DB_SSL=true on Render to turn it on.
-if (getenv('DB_SSL') === 'true') {
-    $sslCaAttr = class_exists('Pdo\Mysql') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
-    $options[$sslCaAttr] = getenv('DB_SSL_CA') ?: '/etc/ssl/certs/ca-certificates.crt';
-}
+$options = [
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/certs/ca-certificates.crt',
+    PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => true
+];
 
 try {
     $con = new PDO(
@@ -24,14 +22,16 @@ try {
         $password,
         $options
     );
+
 } catch (PDOException $e) {
     error_log('Database connection failed: ' . $e->getMessage());
+
     http_response_code(500);
+
     echo json_encode([
-        'status'  => 'error',
-        'message' => 'Database connection failed.',
-        // Set DB_DEBUG=true on Render to see the real reason; remove it afterwards.
-        'detail'  => getenv('DB_DEBUG') === 'true' ? $e->getMessage() : null,
+        'status' => 'error',
+        'message' => 'Database connection failed.'
     ]);
+
     exit;
 }
