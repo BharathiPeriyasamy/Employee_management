@@ -9,7 +9,7 @@ class EmployeeService {
 
   final http.Client _client;
   final String baseUrl;
-  static const String defaultBaseUrl = 'http://192.168.137.1/backend';
+  static const String defaultBaseUrl = 'https://employee-management-u4mg.onrender.com';
 
   Future<List<Employee>> fetchEmployees() async {
     final uri = Uri.parse('$baseUrl/api/employees.php');
@@ -22,7 +22,7 @@ class EmployeeService {
         uri,
         headers: {'Accept': 'application/json'},
         body: {'action': 'list', 'page': '$page', 'limit': '100'},
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 60)); // Render free tier can take ~50s to wake up
 
       // If PHP crashes or the URL is wrong, the reply is HTML, not JSON.
       final Map<String, dynamic> body;
