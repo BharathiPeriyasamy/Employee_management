@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lavender behind the launch screen (same as AppColors.backgroundTop). -->
+    <color name="splash_background">#F8F7FF</color>
+    <!-- Behind the adaptive app icon (matches the logo's purple). -->
+    <color name="ic_launcher_background">#5B4BE8</color>
+</resources>
