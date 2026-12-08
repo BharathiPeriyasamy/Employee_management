@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:employee_management_app/models/employee.dart';
@@ -5,6 +6,7 @@ import 'package:employee_management_app/screens/employee_list_screen.dart';
 import 'package:employee_management_app/screens/splash_screen.dart';
 import 'package:employee_management_app/services/employee_service.dart';
 import 'package:employee_management_app/widgets/employee_card.dart';
+import 'package:employee_management_app/widgets/employee_list_skeleton.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -160,7 +162,7 @@ void main() {
     expect(find.text('Page Two'), findsOneWidget);
   });
 
-  testWidgets('shows the API error message with a retry button', (tester) async {
+  testWidgets('shows a friendly server error with a retry button', (tester) async {
     final client = MockClient((_) async => http.Response(
           jsonEncode({'status': 'error', 'message': 'Database service is temporarily unavailable.'}),
           200,
@@ -168,8 +170,9 @@ void main() {
 
     await _showScreen(tester, client);
 
-    expect(find.text('Could not load employees.'), findsOneWidget);
-    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    expect(find.text('Could not load employees'), findsOneWidget);
+    expect(find.textContaining('Something went wrong on the server'), findsOneWidget);
+    expect(find.textContaining('temporarily unavailable'), findsNothing); // raw text hidden
     expect(find.text('Retry'), findsOneWidget);
   });
 
@@ -178,7 +181,55 @@ void main() {
 
     await _showScreen(tester, client);
 
-    expect(find.text('Could not load employees.'), findsOneWidget);
-    expect(find.textContaining('500'), findsOneWidget);
+    expect(find.text('Could not load employees'), findsOneWidget);
+  });
+
+  testWidgets('shows "No internet connection" when the phone is offline', (tester) async {
+    final client = MockClient((_) async => throw http.ClientException(
+          "SocketException: Failed host lookup: 'example.com'",
+        ));
+
+    await _showScreen(tester, client);
+
+    expect(find.text('No internet connection'), findsOneWidget);
+    expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('Retry loads the list once the internet is back', (tester) async {
+    var online = false;
+    final client = MockClient((_) async {
+      if (!online) throw http.ClientException('SocketException: Failed host lookup');
+      return _listReply([_emp(1, 'Senior Active', true, 8, true)]);
+    });
+
+    await _showScreen(tester, client);
+    expect(find.text('No internet connection'), findsOneWidget);
+
+    online = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(EmployeeListSkeleton), findsOneWidget); // visible feedback
+
+    await tester.pumpAndSettle();
+    expect(find.text('Senior Active'), findsOneWidget);
+  });
+
+  testWidgets('shows the skeleton while employees are loading', (tester) async {
+    final reply = Completer<http.Response>();
+    final client = MockClient((_) => reply.future);
+    final service = EmployeeService(client: client, baseUrl: 'http://test');
+
+    await tester.pumpWidget(MaterialApp(home: EmployeeListScreen(service: service)));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(EmployeeListSkeleton), findsOneWidget);
+    expect(find.byType(EmployeeCard), findsNothing);
+
+    reply.complete(_listReply([_emp(1, 'Senior Active', true, 8, true)]));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EmployeeListSkeleton), findsNothing);
+    expect(find.text('Senior Active'), findsOneWidget);
   });
 }

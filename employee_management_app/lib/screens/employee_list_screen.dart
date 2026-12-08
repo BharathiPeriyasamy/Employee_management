@@ -1,10 +1,15 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../app_colors.dart';
 import '../models/employee.dart';
 import '../services/employee_service.dart';
 import '../widgets/employee_card.dart';
+import '../widgets/employee_list_skeleton.dart';
 
 /// Which employees to show.
 enum EmployeeFilter { all, highlighted, active, inactive }
@@ -26,8 +31,18 @@ class _EmployeeListScreenState extends State<EmployeeListScreen> {
   EmployeeFilter _filter = EmployeeFilter.all;
 
   Future<void> _reload() async {
-    final future = _service.fetchEmployees();
-    setState(() => _future = future);
+    // Keep the skeleton up for at least a moment so a quick failure doesn't
+    // look like the button did nothing.
+    final fetch = _service.fetchEmployees();
+    final future = Future.wait<Object?>([
+      fetch,
+      Future<void>.delayed(const Duration(milliseconds: 700)),
+    ]).then((_) => fetch);
+    // Block body on purpose: `() => _future = future` would return the Future,
+    // which setState rejects, and the screen would not rebuild.
+    setState(() {
+      _future = future;
+    });
     await future.catchError((_) => <Employee>[]);
   }
 
@@ -82,12 +97,12 @@ class _EmployeeListScreenState extends State<EmployeeListScreen> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator(color: AppColors.purple));
+          return const EmployeeListSkeleton();
         }
         if (snapshot.hasError) {
+          debugPrint('Load failed (${_service.baseUrl}): ${snapshot.error}');
           return _ErrorView(
-            message: snapshot.error.toString(),
-            baseUrl: _service.baseUrl,
+            error: snapshot.error!,
             onRetry: _reload,
           );
         }
@@ -176,14 +191,20 @@ class _TopBar extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Employees',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.text,
-                    letterSpacing: -0.5,
-                  ),
+                Row(
+                  children: [
+                    // Icon(Icons.people_alt_rounded, size: 26, color: AppColors.text),
+                    // SizedBox(width: 8),
+                    Text(
+                      'Employees',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                  ],
                 ),
                 SizedBox(height: 2),
                 Text(
@@ -459,45 +480,61 @@ class _EmptyView extends StatelessWidget {
 
 class _ErrorView extends StatelessWidget {
   const _ErrorView({
-    required this.message,
-    required this.baseUrl,
+    required this.error,
     required this.onRetry,
   });
 
-  final String message;
-  final String baseUrl;
+  final Object error;
   final VoidCallback onRetry;
+
+  /// Turns the raw error into an icon, title and hint the user can act on.
+  (IconData, String, String) _describe() {
+    if (error is SocketException ||
+        (error is http.ClientException && error.toString().contains('SocketException'))) {
+      return (
+        Icons.wifi_off,
+        'No internet connection',
+        'Please check your Wi-Fi or mobile data and try again.',
+      );
+    }
+    if (error is TimeoutException) {
+      return (
+        Icons.hourglass_empty,
+        'Server is taking too long',
+        'The server may be starting up. Please wait a moment and try again.',
+      );
+    }
+    return (
+      Icons.cloud_off,
+      'Could not load employees',
+      'Something went wrong on the server. Please try again later.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final (icon, title, hint) = _describe();
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 36,
               backgroundColor: AppColors.purpleLight,
-              child: Icon(Icons.cloud_off, size: 36, color: AppColors.purple),
+              child: Icon(icon, size: 36, color: AppColors.purple),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Could not load employees.',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.text),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.text),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Check that Apache and MySQL are running in XAMPP and the phone '
-              'is on the same network.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.text),
-            ),
-            const SizedBox(height: 12),
             Text(
-              '$message\nAPI: $baseUrl',
+              hint,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+              style: const TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
